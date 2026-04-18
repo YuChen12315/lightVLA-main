@@ -97,7 +97,7 @@ def lerobot_train(acc: Accelerator,
     policy.net.set_finetune_flags(acc)
     if acc.is_main_process:
         inspect_named_submodules(acc=acc, module_dict={
-            "vision_model": policy.net.internvlNet.model.vision_model,
+            "vision_model": policy.net.internvlNet.model.visionbackbone,
             "language_model": policy.net.internvlNet.model.language_model,
             "action_head": policy.net.action_head
         })

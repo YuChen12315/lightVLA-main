@@ -15,6 +15,11 @@ resume_config_path: ''
 # for fine-tuning on pretrained models
 policy_cfg_path: null
 
+# backbone2d config
+backbone_2d_config:
+  name: "dinosiglipsimulatedConcertoMono"
+  image_size: 224
+
 job_name: 'door_internvl_test_meta_v2'
 wandb_enable: false
 wandb_disable_artifact: true

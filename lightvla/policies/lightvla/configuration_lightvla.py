@@ -111,7 +111,7 @@ class LightVLAConfig(PreTrainedConfig):
     type: str = 'lightvla'
     # for image
     original_image_size: tuple = (512, 512) # (w, h)
-    target_image_size: tuple = (384, 384) # (w, h)
+    target_image_size: tuple = (224, 224) # (w, h)
     # Input / output structure.
     use_depth: bool = False
     use_touch: bool = False

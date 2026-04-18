@@ -3,8 +3,6 @@ import random
 import numpy as np
 from PIL import Image
 import torch
-from transformers import PreTrainedTokenizerBase
-# from transforms3d.euler import mat2euler, euler2mat
 import open3d as o3d
 from datetime import datetime
 import os
@@ -257,138 +255,368 @@ class DataPreprocessor:
             
         return pixel_value, bbox
     
+    def transform_img(self, raw_images: Any) -> Any:
+        """Support single image or a batch of images.
+
+        Accepts:
+        - torch.Tensor of shape (B,H,W,C) or (B,C,H,W) or (H,W,C) or (C,H,W)
+        - numpy.ndarray with similar shapes
+        - list of arrays/tensors
+
+        Always returns a batched tensor (or a dict of batched tensors) with batch dim first.
+        """
+        def to_pil_image(arr: np.ndarray) -> Image.Image:
+            if isinstance(arr, torch.Tensor):
+                arr = arr.detach().cpu().numpy()
+            a = arr
+            # Move CHW -> HWC if needed
+            if a.ndim == 3 and a.shape[0] in (1, 3, 4):
+                a = np.transpose(a, (1, 2, 0))
+
+            # Normalize dtype for PIL
+            if np.issubdtype(a.dtype, np.floating):
+                a_max = float(a.max()) if a.size else 0.0
+                if a_max <= 1.0:
+                    a = (a * 255.0).astype(np.uint8)
+                else:
+                    a = np.clip(a, 0, 255).astype(np.uint8)
+            else:
+                a = a.astype(np.uint8)
+
+            return Image.fromarray(a)
+
+        # Normalize inputs into a list of numpy arrays
+        imgs_list: List[np.ndarray] = []
+        if isinstance(raw_images, list):
+            for item in raw_images:
+                if isinstance(item, torch.Tensor):
+                    imgs_list.append(item.detach().cpu().numpy())
+                else:
+                    imgs_list.append(np.asarray(item))
+        elif isinstance(raw_images, torch.Tensor):
+            arr = raw_images.squeeze().detach().cpu().numpy()
+            if arr.ndim == 4:
+                # (B,H,W,C) or (B,C,H,W)
+                for i in range(arr.shape[0]):
+                    imgs_list.append(arr[i])
+            elif arr.ndim == 3:
+                imgs_list.append(arr)
+            else:
+                raise ValueError(f"Unsupported tensor shape for raw_images: {arr.shape}")
+        elif isinstance(raw_images, np.ndarray):
+            arr = raw_images
+            if arr.ndim == 4:
+                for i in range(arr.shape[0]):
+                    imgs_list.append(arr[i])
+            elif arr.ndim == 3:
+                imgs_list.append(arr)
+            else:
+                raise ValueError(f"Unsupported ndarray shape for raw_images: {arr.shape}")
+        else:
+            # Try to coerce
+            arr = np.asarray(raw_images)
+            if arr.ndim == 4:
+                for i in range(arr.shape[0]):
+                    imgs_list.append(arr[i])
+            elif arr.ndim == 3:
+                imgs_list.append(arr)
+            else:
+                raise ValueError(f"Unsupported type/shape for raw_images: {type(raw_images)}")
+
+        pil_imgs = [to_pil_image(a) for a in imgs_list]
+        outs = [self.image_transform(im) for im in pil_imgs]
+
+        # If image_transform returns a dict (e.g., feature dict), stack each value
+        if isinstance(outs[0], dict):
+            keys = outs[0].keys()
+            stacked = {}
+            for k in keys:
+                stacked[k] = torch.stack([o[k] for o in outs], dim=0)
+            return stacked
+
+        # Otherwise assume tensors and stack
+        return torch.stack(outs, dim=0)
+    
+    # def build_transformed_pc_from_singleview(
+    #     self, raw_images: Dict[str, np.ndarray],
+    #     raw_depths: Dict[str, Optional[np.ndarray]], 
+    #     pc_ctx: Optional[dict],
+    #     vit_image_size: int, patch_size: int = 14,
+    # ) -> Optional[torch.Tensor]:
+    #     use_extrinsics = False
+    #     if raw_depths is None:
+    #         return None
+
+    #     all_camera_info = {}
+    #     robot_base_extrinsics = None
+    #     if pc_ctx and use_extrinsics:
+    #         all_camera_info = pc_ctx.get("camera_info", {}) or {}
+    #         robot_base_extrinsics = pc_ctx.get("robot_base_extrinsics", None)
+
+    #     all_pcs = []
+    #     cam_pos_dict = {}
+
+    #     depth_np = raw_depths.get("front", None)
+    #     imgs = raw_images.get("front", None)
+    #     img = np.array(imgs[0])
+        
+    #     # depth_np.shape (1, 256, 256, 1)
+    #     depth_np = np.squeeze(depth_np, axis=0) if depth_np.shape[0] == 1 else depth_np
+    #     depth_np = np.squeeze(depth_np, axis=-1)
+        
+    #     cam_info = all_camera_info.get(f"front_rand_small", None)
+    #     H_orig, W_orig = img.shape[:2]
+
+    #     intr = {
+    #         'fx': 460.708984375, 'fy': 460.77532958984375,
+    #         'cx': 322.8070068359375, 'cy': 238.93560791015625,
+    #     }
+        
+        
+    #     pc_with_rgb, uv_coords = depth_rgb_to_point_cloud(
+    #         depth_map=depth_np, rgb_image=img,
+    #         intrinsics=intr,
+    #         extrinsics=({'position': [0,0,0], 'orientation': [1,0,0,0]} if not use_extrinsics
+    #                     else {'position': cam_info['position'], 'orientation': cam_info['orientation']}),
+    #         cam_crop_cfg={"y_range": (-1.0, 1.0), "radius_xz": 1.4, "z_range": (0.05, 1.4)},
+    #         robot_base_extrinsics=(None if not use_extrinsics else robot_base_extrinsics),
+    #         quat_format_cam="wxyz", quat_format_robot="xyzw",
+    #         apply_extrinsics=False
+    #     )
+        
+    #     if pc_with_rgb.shape[0] == 0:
+    #         return None
+
+    #     H_orig, W_orig = img.shape[0], img.shape[1]
+    #     grid_w, grid_h = vit_image_size // patch_size, vit_image_size // patch_size
+    #     u, v = uv_coords[:, 0], uv_coords[:, 1]
+    #     u_vit = u * (vit_image_size / float(W_orig))
+    #     v_vit = v * (vit_image_size / float(H_orig))
+    #     pu = np.clip((u_vit // patch_size).astype(np.int64), 0, grid_w - 1)
+    #     pv = np.clip((v_vit // patch_size).astype(np.int64), 0, grid_h - 1)
+    #     patch_idx_np = (pv * grid_w + pu).astype(np.int64).reshape(-1, 1)
+
+    #     cam_idx = 1
+    #     cam_col = np.full((pc_with_rgb.shape[0], 1), cam_idx, dtype=np.int16)
+
+    #     final_pc_with_cam_patch = np.hstack([
+    #         pc_with_rgb, cam_col.astype(np.float32), patch_idx_np.astype(np.float32)
+    #     ])  # (N, 11)
+    #     all_pcs.append(final_pc_with_cam_patch)
+
+    #     cam_pos = (np.array([0,0,0], dtype=np.float64) if not use_extrinsics else
+    #                 camera_position_in_robot(
+    #                     cam_extrinsics={'position': cam_info['position'], 'orientation': cam_info['orientation']},
+    #                     robot_base_extrinsics=robot_base_extrinsics, quat_format_cam="wxyz", quat_format_robot="xyzw"
+    #                 ))
+    #     cam_pos_dict["front"] = cam_pos
+
+    #     if not all_pcs:
+    #         return None
+    #     per_coords, per_colors, per_grids, per_cam_down, per_patch_down = [], [], [], [], []
+        
+    #     cam_idx = 1
+    #     pcs_view = [pc for pc in all_pcs if pc.shape[1] >= 8 and int(pc[0, 6]) == cam_idx]
+    #     combined_view = np.concatenate(pcs_view, axis=0)
+    #     pcs_np = combined_view[:, :6]
+    #     cam_id_np = combined_view[:, 6].astype(np.int64)
+    #     patch_np = combined_view[:, 7].astype(np.int64)
+    #     point_data = {"coord": pcs_np[:, :3].astype(np.float32), "color": pcs_np[:, 3:6].astype(np.float32)}
+    #     td = self.pc_transform(point_data)  # per-view grid sampling
+    #     coord_v, color_v = td["coord"], td["color"]
+    #     grid_coord_v, inverse_idx_v = td["grid_coord"], td["inverse"].long()
+    #     N_v = coord_v.shape[0]
+    #     cam_t = torch.from_numpy(cam_id_np).to(torch.long)
+    #     patch_t = torch.from_numpy(patch_np).to(torch.long)
+    #     cam_down_v = torch_scatter.scatter_mean(cam_t.to(torch.float32), inverse_idx_v, dim=0, dim_size=N_v).round().clamp(min=0).unsqueeze(-1)
+    #     patch_down_v = torch_scatter.scatter_mean(patch_t.to(torch.float32), inverse_idx_v, dim=0, dim_size=N_v).round().clamp(min=0).unsqueeze(-1)
+        
+    #     per_coords.append(coord_v); per_colors.append(color_v); per_grids.append(grid_coord_v)
+    #     per_cam_down.append(cam_down_v); per_patch_down.append(patch_down_v)
+    #     if not per_coords:
+    #         return None
+    #     coord = torch.cat(per_coords, dim=0)
+    #     color = torch.cat(per_colors, dim=0)
+    #     grid_coord = torch.cat(per_grids, dim=0)
+    #     cam_down = torch.cat(per_cam_down, dim=0)
+    #     patch_down = torch.cat(per_patch_down, dim=0)
+        
+    #     if coord.shape[0] == 0:
+    #         return None
+
+    #     coord_np = coord.detach().cpu().numpy()
+    #     normals_np = np.zeros_like(coord_np, dtype=np.float32)
+
+    #     mask_front = (cam_down.squeeze(-1) == 1).cpu().numpy()
+    #     cam_pos_front = cam_pos_dict.get("front", np.array([0,0,0], dtype=np.float64))
+    #     if mask_front.any():
+    #         normals_np[mask_front] = calculate_normals(coord_np[mask_front], camera_position=cam_pos_front)
+    #     normal = torch.from_numpy(normals_np).to(coord.dtype).to(coord.device)
+
+    #     transformed_pc = torch.cat([coord, color, normal, grid_coord, cam_down, patch_down], dim=-1)
+    #     return transformed_pc
+    
     def build_transformed_pc_from_singleview(
-        self, raw_images: Dict[str, np.ndarray],
-        raw_depths: Dict[str, Optional[np.ndarray]], 
-        pc_ctx: Optional[dict],
+        self, raw_images,
+        raw_depths, 
+        pc_ctx,
         vit_image_size: int, patch_size: int = 14,
     ) -> Optional[torch.Tensor]:
+        # New batch-aware implementation.
         use_extrinsics = False
-        if not raw_depths:
+        if raw_images is None or raw_depths is None:
             return None
 
-        all_camera_info = {}
-        robot_base_extrinsics = None
-        if pc_ctx and use_extrinsics:
-            all_camera_info = pc_ctx.get("camera_info", {}) or {}
-            robot_base_extrinsics = pc_ctx.get("robot_base_extrinsics", None)
+        # Accept torch tensors or numpy arrays. Normalize to numpy for per-sample processing.
+        if isinstance(raw_images, torch.Tensor):
+            imgs_arr = raw_images.detach().cpu().numpy()
+        else:
+            imgs_arr = np.asarray(raw_images)
 
+        if isinstance(raw_depths, torch.Tensor):
+            depth_arr = raw_depths.squeeze().detach().cpu().numpy()
+        else:
+            depth_arr = np.asarray(raw_depths)
+
+        # Expect imgs_arr shape: (B, C, H, W) or (B, H, W, C)
+        if imgs_arr.ndim == 4 and imgs_arr.shape[1] in (1, 3, 4):
+            # (B, C, H, W) -> convert to (B, H, W, C)
+            imgs_nhwc = np.transpose(imgs_arr, (0, 2, 3, 1))
+        elif imgs_arr.ndim == 4 and imgs_arr.shape[-1] in (1, 3, 4):
+            imgs_nhwc = imgs_arr
+        elif imgs_arr.ndim == 3:
+            imgs_nhwc = imgs_arr[np.newaxis, ...]
+        else:
+            raise ValueError(f"Unsupported raw_images shape: {imgs_arr.shape}")
+
+        # depth_arr expected shapes: (B, H, W) or (B, H, W, 3) or (B, 3, H, W)
+        if depth_arr.ndim == 4 and depth_arr.shape[1] in (1, 3):
+            depth_nhw = depth_arr[:, 0, ...]  # (B, 3, H, W) -> (B, H, W)
+        elif depth_arr.ndim == 3:
+            depth_nhw = depth_arr
+        else:
+            raise ValueError(f"Unsupported raw_depths shape: {depth_arr.shape}")
+
+        B = imgs_nhwc.shape[0]
         all_pcs = []
         cam_pos_dict = {}
 
-        depth_np = raw_depths.get("front", None)
-        imgs = raw_images.get("front", None)
-        img = np.array(imgs[0])
-        
-        # depth_np.shape (1, 256, 256, 1)
-        depth_np = np.squeeze(depth_np, axis=0) if depth_np.shape[0] == 1 else depth_np
-        depth_np = np.squeeze(depth_np, axis=-1)
-        
-        cam_info = all_camera_info.get(f"front_rand_small", None)
-        H_orig, W_orig = img.shape[:2]
-        # print(f"[build_transformed_pc_from_singleview] H_orig: {H_orig}, W_orig: {W_orig}", flush=True)
         intr = {
-            'fx': 322.6666666666667 * (W_orig / 256.0), 'fy': 322.6666666666667 * (H_orig / 256.0),
-            'cx': W_orig / 2.0, 'cy': H_orig / 2.0,
+            'fx': 460.708984375, 'fy': 460.77532958984375,
+            'cx': 322.8070068359375, 'cy': 238.93560791015625,
         }
-        
-        
-        pc_with_rgb, uv_coords = depth_rgb_to_point_cloud(
-            depth_map=depth_np, rgb_image=img,
-            intrinsics=intr,
-            extrinsics=({'position': [0,0,0], 'orientation': [1,0,0,0]} if not use_extrinsics
-                        else {'position': cam_info['position'], 'orientation': cam_info['orientation']}),
-            cam_crop_cfg={"y_range": (-1.0, 1.0), "radius_xz": 1.4, "z_range": (0.05, 1.4)},
-            robot_base_extrinsics=(None if not use_extrinsics else robot_base_extrinsics),
-            quat_format_cam="wxyz", quat_format_robot="xyzw",
-            apply_extrinsics=False
-        )
-        
-        if pc_with_rgb.shape[0] == 0:
-            return None
 
-        H_orig, W_orig = img.shape[0], img.shape[1]
-        grid_w, grid_h = vit_image_size // patch_size, vit_image_size // patch_size
-        u, v = uv_coords[:, 0], uv_coords[:, 1]
-        u_vit = u * (vit_image_size / float(W_orig))
-        v_vit = v * (vit_image_size / float(H_orig))
-        pu = np.clip((u_vit // patch_size).astype(np.int64), 0, grid_w - 1)
-        pv = np.clip((v_vit // patch_size).astype(np.int64), 0, grid_h - 1)
-        patch_idx_np = (pv * grid_w + pu).astype(np.int64).reshape(-1, 1)
+        for b in range(B):
+            try:
+                img = imgs_nhwc[b]
+                depth_map = depth_nhw[b]
+            except Exception as e:
+                print(f"[build_transformed_pc_from_singleview] index {b} invalid image/depth: {e}", flush=True)
+                continue
 
-        cam_idx = 1
-        cam_col = np.full((pc_with_rgb.shape[0], 1), cam_idx, dtype=np.int16)
+            # ensure shapes
+            if img.ndim != 3 or depth_map.ndim != 2:
+                print(f"[build_transformed_pc_from_singleview] skipping index {b} due to bad shapes img:{getattr(img,'shape',None)} depth:{getattr(depth_map,'shape',None)}", flush=True)
+                continue
 
-        final_pc_with_cam_patch = np.hstack([
-            pc_with_rgb, cam_col.astype(np.float32), patch_idx_np.astype(np.float32)
-        ])  # (N, 11)
-        all_pcs.append(final_pc_with_cam_patch)
+            H_orig, W_orig = img.shape[0], img.shape[1]
+            try:
+                pc_with_rgb, uv_coords = depth_rgb_to_point_cloud(
+                    depth_map=depth_map, rgb_image=img,
+                    intrinsics=intr,
+                    extrinsics={'position': [0,0,0], 'orientation': [1,0,0,0]},
+                    cam_crop_cfg={"y_range": (-1.0, 1.0), "radius_xz": 1.4, "z_range": (0.05, 1.4)},
+                    robot_base_extrinsics=None,
+                    quat_format_cam="wxyz", quat_format_robot="xyzw",
+                    apply_extrinsics=False
+                )
+            except Exception as e:
+                print(f"[build_transformed_pc_from_singleview] depth_rgb_to_point_cloud failed for idx {b}: {e}", flush=True)
+                continue
 
-        cam_pos = (np.array([0,0,0], dtype=np.float64) if not use_extrinsics else
-                    camera_position_in_robot(
-                        cam_extrinsics={'position': cam_info['position'], 'orientation': cam_info['orientation']},
-                        robot_base_extrinsics=robot_base_extrinsics, quat_format_cam="wxyz", quat_format_robot="xyzw"
-                    ))
-        cam_pos_dict["front"] = cam_pos
+            if pc_with_rgb.shape[0] == 0:
+                # no valid points for this sample
+                continue
+
+            grid_w, grid_h = vit_image_size // patch_size, vit_image_size // patch_size
+            u, v = uv_coords[:, 0], uv_coords[:, 1]
+            u_vit = u * (vit_image_size / float(W_orig))
+            v_vit = v * (vit_image_size / float(H_orig))
+            pu = np.clip((u_vit // patch_size).astype(np.int64), 0, grid_w - 1)
+            pv = np.clip((v_vit // patch_size).astype(np.int64), 0, grid_h - 1)
+            patch_idx_np = (pv * grid_w + pu).astype(np.int64).reshape(-1, 1)
+
+            cam_idx = 1
+            cam_col = np.full((pc_with_rgb.shape[0], 1), cam_idx, dtype=np.int16)
+            batch_col = np.full((pc_with_rgb.shape[0], 1), b, dtype=np.int16)
+
+            final_pc_with_cam_patch = np.hstack([
+                pc_with_rgb, cam_col.astype(np.float32), patch_idx_np.astype(np.float32), batch_col.astype(np.float32)
+            ])  # (N, 9) -> xyz,rgb,cam,patch,batch
+
+            all_pcs.append(final_pc_with_cam_patch)
+            cam_pos_dict[f"idx_{b}"] = np.array([0,0,0], dtype=np.float64)
 
         if not all_pcs:
             return None
-        per_coords, per_colors, per_grids, per_cam_down, per_patch_down = [], [], [], [], []
-        
-        cam_idx = 1
-        pcs_view = [pc for pc in all_pcs if pc.shape[1] >= 8 and int(pc[0, 6]) == cam_idx]
-        combined_view = np.concatenate(pcs_view, axis=0)
+
+        combined_view = np.concatenate(all_pcs, axis=0)
         pcs_np = combined_view[:, :6]
         cam_id_np = combined_view[:, 6].astype(np.int64)
         patch_np = combined_view[:, 7].astype(np.int64)
+        batch_np = combined_view[:, 8].astype(np.int64)
+
         point_data = {"coord": pcs_np[:, :3].astype(np.float32), "color": pcs_np[:, 3:6].astype(np.float32)}
         td = self.pc_transform(point_data)  # per-view grid sampling
         coord_v, color_v = td["coord"], td["color"]
         grid_coord_v, inverse_idx_v = td["grid_coord"], td["inverse"].long()
         N_v = coord_v.shape[0]
+
         cam_t = torch.from_numpy(cam_id_np).to(torch.long)
         patch_t = torch.from_numpy(patch_np).to(torch.long)
+        batch_t = torch.from_numpy(batch_np).to(torch.long)
+
         cam_down_v = torch_scatter.scatter_mean(cam_t.to(torch.float32), inverse_idx_v, dim=0, dim_size=N_v).round().clamp(min=0).unsqueeze(-1)
         patch_down_v = torch_scatter.scatter_mean(patch_t.to(torch.float32), inverse_idx_v, dim=0, dim_size=N_v).round().clamp(min=0).unsqueeze(-1)
-        
-        per_coords.append(coord_v); per_colors.append(color_v); per_grids.append(grid_coord_v)
-        per_cam_down.append(cam_down_v); per_patch_down.append(patch_down_v)
-        if not per_coords:
-            return None
-        coord = torch.cat(per_coords, dim=0)
-        color = torch.cat(per_colors, dim=0)
-        grid_coord = torch.cat(per_grids, dim=0)
-        cam_down = torch.cat(per_cam_down, dim=0)
-        patch_down = torch.cat(per_patch_down, dim=0)
-        
+        batch_down_v = torch_scatter.scatter_mean(batch_t.to(torch.float32), inverse_idx_v, dim=0, dim_size=N_v).round().clamp(min=0).unsqueeze(-1)
+
+        coord = coord_v
+        color = color_v
+        grid_coord = grid_coord_v
+        cam_down = cam_down_v
+        patch_down = patch_down_v
+        batch_down = batch_down_v
+
         if coord.shape[0] == 0:
             return None
 
         coord_np = coord.detach().cpu().numpy()
         normals_np = np.zeros_like(coord_np, dtype=np.float32)
 
+        # compute normals per grid cell using camera positions; here we use (0,0,0) for all
         mask_front = (cam_down.squeeze(-1) == 1).cpu().numpy()
-        cam_pos_front = cam_pos_dict.get("front", np.array([0,0,0], dtype=np.float64))
         if mask_front.any():
-            normals_np[mask_front] = calculate_normals(coord_np[mask_front], camera_position=cam_pos_front)
+            normals_np[mask_front] = calculate_normals(coord_np[mask_front], camera_position=np.array([0,0,0], dtype=np.float64))
         normal = torch.from_numpy(normals_np).to(coord.dtype).to(coord.device)
 
-        transformed_pc = torch.cat([coord, color, normal, grid_coord, cam_down, patch_down], dim=-1)
+        transformed_pc = torch.cat([coord, color, normal, grid_coord, cam_down, patch_down, batch_down], dim=-1)
         return transformed_pc
 
     def transform(self, raw_data):
 
-        pixel_values, bbox = self.transform_img_bbox(raw_data["images"], raw_data.bboxs)
+        pixel_values = self.transform_img(raw_data["images"])
         depths_tensor = None
         transformed_pc = None
         
         view_depth = raw_data["depth"]
         if isinstance(view_depth, list):
             view_depth = np.array(view_depth)
-
-        temp_tensor = torch.from_numpy(view_depth)
+        if isinstance(view_depth, np.ndarray):
+            temp_tensor = torch.from_numpy(view_depth)
+        else:
+            temp_tensor = view_depth
         if temp_tensor.dim() == 5:
-            processed_tensor = temp_tensor.squeeze(0).permute(0, 3, 1, 2).float()
+            processed_tensor = temp_tensor.squeeze(1).permute(0, 3, 1, 2).float()
         elif temp_tensor.dim() == 4:
             processed_tensor = temp_tensor.permute(0, 3, 1, 2).float()
         else:
@@ -398,19 +626,15 @@ class DataPreprocessor:
 
         pc_ctx_raw = getattr(raw_data, "pc_ctx", None)
         pc_ctx = ensure_pc_ctx(pc_ctx_raw)
-        try:
-            transformed_pc = self.build_transformed_pc_from_singleview(
-                raw_images=raw_data["images"],
-                raw_depths={k: (v[0] if isinstance(v, list) else v) for k,v in raw_data.depths.items()},
-                pc_ctx=pc_ctx,
-                vit_image_size=self.image_size,
-            )
-            
-        except Exception:
-            transformed_pc = torch.zeros((0, 14), dtype=torch.float32)
-
+        transformed_pc = self.build_transformed_pc_from_singleview(
+            raw_images=raw_data["images"],
+            # raw_depths={k: (v[0] if isinstance(v, list) else v) for k,v in raw_data.depths.items()},
+            raw_depths = raw_data["depth"], 
+            pc_ctx=pc_ctx,
+            vit_image_size=self.image_size,
+        )
+        
         return pixel_values, depths_tensor, transformed_pc
-
 
     def save_transformed_pc_as_ply(self, transformed_pc: torch.Tensor,
         base_name: Optional[str] = None, out_dir: str = "plys", save_once: bool = True):

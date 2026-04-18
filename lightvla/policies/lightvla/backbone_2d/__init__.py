@@ -11,7 +11,7 @@ from dataclasses import dataclass
 @dataclass
 class Backbone2DConfig:
     name: str = "dinosiglipsimulatedConcertoMono"
-    image_size: int = 384
+    image_size: int = 224
     
 class ImageTransform:
     def __call__(

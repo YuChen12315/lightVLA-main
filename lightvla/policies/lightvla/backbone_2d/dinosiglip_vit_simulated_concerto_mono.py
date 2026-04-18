@@ -165,11 +165,26 @@ class ConcertoDinoSigLIPViTMonoBackbone(Backbone2D):
 
     def forward(self, images: torch.Tensor, depths: Optional[torch.Tensor] = None,
                 transformed_pc: Optional[torch.Tensor] = None) -> torch.Tensor:
-        B, n_cams, _, C, H, W = images.shape  # torch.Size([8, 1, 2, 3, 224, 224])
+        # Ensure all inputs are on the correct device
+        if images.device.type != self.device.type or images.dtype != self.compute_dtype:
+            images = images.to(device=self.device, dtype=self.compute_dtype)
+        
+        if transformed_pc is not None and (transformed_pc.device.type != self.device.type):
+            transformed_pc = transformed_pc.to(device=self.device)
+        
+        B, n_cams, C, H, W = images.shape  # torch.Size([8, 2, 3, 224, 224])
         
         with torch.autocast(device_type="cuda", dtype=self.compute_dtype):
-            imgs_dino = images[:, 0, 0].reshape(B, C, H, W)  # front view
-            imgs_siglip = images[:, 0, 1].reshape(B, C, H, W)
+            # imgs_dino = images[:, 0, 0].reshape(B, C, H, W)  # front view
+            # imgs_siglip = images[:, 0, 1].reshape(B, C, H, W)
+            imgs_dino = images[:, 0].reshape(B, C, H, W)  # front view
+            imgs_siglip = images[:, 1].reshape(B, C, H, W)  # all views concatenated along batch dimension for SigLIP
+            # ensure image tensors sit on same device/dtype as models
+            if imgs_dino.device.type != self.device.type or imgs_dino.dtype != self.compute_dtype:
+                imgs_dino = imgs_dino.to(device=self.device, dtype=self.compute_dtype)
+            if imgs_siglip.device.type != self.device.type or imgs_siglip.dtype != self.compute_dtype:
+                imgs_siglip = imgs_siglip.to(device=self.device, dtype=self.compute_dtype)
+
             feat_dino = self.dino(imgs_dino)[:, 1:, :]  # remove CLS
             feat_siglip = self.siglip(imgs_siglip)[:, 1:, :]  # remove CLS
             

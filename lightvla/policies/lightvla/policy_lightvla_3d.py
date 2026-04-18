@@ -37,7 +37,7 @@ class LightVLAPolicy():
         self.ema.to(device=policy_cfg.device)
         self.ema_net = copy.deepcopy(self.net)
         if policy_cfg.freeze_vision_model:
-            for param in self.ema_net.internvlNet.model.vision_model.parameters():
+            for param in self.ema_net.internvlNet.model.visionbackbone.parameters():
                 param.requires_grad = False
         
         self.num_inference_timesteps = policy_cfg.num_inference_timesteps
