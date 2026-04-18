@@ -1,8 +1,23 @@
 from abc import ABC, abstractmethod
 import torch
 from torch import nn
+from PIL import Image
+from typing import Optional, List, Type, Union, Dict
+import draccus
+from lightvla.common.utils.hub import HubMixin
+from dataclasses import dataclass
 
-from vla_network.config import Backbone2DConfig, ImageTransform
+
+@dataclass
+class Backbone2DConfig:
+    name: str = "dinosiglipsimulatedConcertoMono"
+    image_size: int = 384
+    
+class ImageTransform:
+    def __call__(
+        self, img: Image, **kwargs: str
+    ) -> Union[torch.Tensor, Dict[str, torch.Tensor]]: ...
+
 
 
 class Backbone2D(nn.Module, ABC):
@@ -12,6 +27,7 @@ class Backbone2D(nn.Module, ABC):
     def __init__(self, config: Backbone2DConfig) -> None:
         super().__init__()
         self.config = config
+        
 
     @property
     @abstractmethod

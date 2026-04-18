@@ -1,0 +1,51 @@
+# config.yaml
+repo_ids: ['Gary/open_and_go_through_green_door', 'Gary/open_blue_door', 'Gary/go_through_blue_door', 'Gary/open_red_door', 'Gary/go_through_red_door', 'Gary/open_black_door', 'Gary/go_through_black_door', 'Gary/open_slide_door', 'Gary/close_slide_door', 'Gary/go_backward_and_close_black_door', 'Gary/go_backward_and_close_red_door', 'Gary/close_blue_door'] # 12
+root: "/media/project-dexhand/dataset/ManiDoor_lerobot_live_stable"
+output_dir: "/media/doorVLA_model_lerobot/outputs_live_all_cord_obs/train"
+norm_stats_path: "/media/project-dexhand/dataset/ManiDoor_lerobot_live_stable/tianyi25_brain/live_all_cord_obs_door_task_norms"
+florence_path: '/media/project-dexhand/dataset/Florence-2-base'
+use_depth: false
+use_image_transforms: true
+
+# for resume training
+resume: false
+resume_config_path: null
+
+# for fine-tuning on pretrained models
+policy_cfg_path: null
+
+job_name: 'door_live_all_cord_base_50_obs'
+wandb_enable: true
+wandb_disable_artifact: true
+wandb_cache_dir: "/media/wandb_cache"
+wandb_temp_dir: "/media/wandb_cache/tmp"
+bs_per_gpu_train: 100
+bs_per_gpu_val: 100
+chunk_size: 50
+num_training_epochs: 150
+use_rename_task: false
+log_freq: 50
+save_interval: 2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                 

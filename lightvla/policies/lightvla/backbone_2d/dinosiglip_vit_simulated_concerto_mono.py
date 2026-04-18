@@ -11,14 +11,20 @@ import spconv.pytorch as spconv
 
 from concerto.structure import Point
 import concerto
-
+from typing import Optional, List, Type, Union, Dict
+from PIL import Image
 from . import Backbone2D, Backbone2DConfig
-from vla_network.config import ImageTransform
 
 try:
     import flash_attn
 except ImportError:
     flash_attn = None
+
+class ImageTransform:
+    def __call__(
+        self, img: Image, **kwargs: str
+    ) -> Union[torch.Tensor, Dict[str, torch.Tensor]]: ...
+
 
 class PCEncoder32(nn.Module):
     def __init__(self, mod: nn.Module):

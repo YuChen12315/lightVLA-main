@@ -1,0 +1,59 @@
+# config.yaml
+repo_ids: ['Gary/open_blue_door', 'Gary/go_through_blue_door', 'Gary/open_and_go_through_green_door']
+root: "/media/project-dexhand/dataset/ManiDoor_lerobot_live_stable"
+output_dir: "/media/lightVLA_model_lerobot/outputs_bg_base/train"
+norm_stats_path: "/media/project-dexhand/dataset/ManiDoor_lerobot_live_stable/tianyi25_brain/bg_door_task_norms"
+internvl_path: '/media/project-dexhand/dataset/InternVL3_5-1B'
+hf_ds_config_file: '/media_garysu/workspace/lightvla/ds_config.json'
+use_depth: false
+use_image_transforms: true
+use_custem_imagenet_stats: true
+
+
+# for resume training
+resume_config_path: '/media/lightVLA_model_lerobot/outputs_bg_new/train/2026-01-29/23-57_door_internvl_bg_new/stage_1/checkpoints/step_10000'
+
+# for fine-tuning on pretrained models
+policy_cfg_path: null
+
+job_name: 'door_internvl_b_base'
+wandb_enable: true
+wandb_disable_artifact: true
+wandb_cache_dir: "/media/wandb_cache"
+wandb_temp_dir: "/media/wandb_cache/tmp"
+bs_per_gpu_train: 16
+bs_per_gpu_val: 16
+chunk_size: 60
+use_rename_task: false
+log_freq: 30
+save_freq: 1000
+
+# for stage_1
+num_training_steps_s1: 100000
+
+# for stage_2
+freeze_vision_model_s2: true
+num_training_steps_s2: 100000
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                 

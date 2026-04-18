@@ -1,0 +1,52 @@
+# config.yaml
+# repo_ids: ['Gary/open_blue_door', 'Gary/go_through_blue_door', 'Gary/open_red_door', 'Gary/go_through_red_door', 'Gary/open_and_go_through_green_door', 'Gary/open_white_door']
+repo_ids: ['Gary/open_blue_door', 'Gary/go_through_blue_door']
+root: "/media/project-dexhand/dataset/ManiDoor_lerobot_live"
+output_dir: "/media/doorVLA_model_lerobot/outputs_cord_new/train"
+norm_stats_path: "/media/project-dexhand/dataset/ManiDoor_lerobot_live/tianyi25_brain/b_cord_door_task_norms"
+florence_path: '/media/project-dexhand/dataset/Florence-2-base'
+use_depth: false
+use_image_transforms: true
+
+# for resume training
+resume: false
+resume_config_path: "/media/doorVLA_model_lerobot/outputs_test/train/2025-11-21/18-43-09_door_lerobot_new/checkpoints/000011/pretrained_model/train_config.json"
+
+# for fine-tuning on pretrained models
+policy_cfg_path: null
+
+job_name: 'door_lerobot_cord_v3'
+wandb_enable: true
+wandb_disable_artifact: true
+wandb_cache_dir: "/media/wandb_cache"
+wandb_temp_dir: "/media/wandb_cache/tmp"
+bs_per_gpu_train: 100
+bs_per_gpu_val: 100
+chunk_size: 100
+num_training_epochs: 120
+use_rename_task: false
+log_freq: 40
+save_interval: 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                 

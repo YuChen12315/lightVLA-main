@@ -1,0 +1,59 @@
+# config.yaml
+repo_ids: ['Gary/open_blue_door_old']
+root: "/home/ps/yu/lightVLA-main/dataset/data/ManiDoor_lerobot_test"
+output_dir: "/home/ps/yu/lightVLA-main/dataset/output/test/train"
+norm_stats_path: "/home/ps/yu/lightVLA-main/dataset/data/ManiDoor_lerobot_test/tianyi25_brain/test_door_task_norms"
+internvl_path: '/home/ps/yu/lightVLA-main/dataset/InternVL3_5-1B'
+hf_ds_config_file: '/home/ps/yu/lightVLA-main/ds_config.json'
+use_depth: true
+use_image_transforms: true
+use_custem_imagenet_stats: true
+
+# for resume training
+resume_config_path: ''
+
+# for fine-tuning on pretrained models
+policy_cfg_path: null
+
+job_name: 'door_internvl_test_meta_v2'
+wandb_enable: false
+wandb_disable_artifact: true
+wandb_cache_dir: "/home/ps/yu/lightVLA-main/wandb_cache"
+wandb_temp_dir: "/home/ps/yu/lightVLA-main/wandb_cache/tmp"
+bs_per_gpu_train: 16
+bs_per_gpu_val: 16
+chunk_size: 16
+use_rename_task: false
+log_freq: 2
+save_freq: 2
+
+# for stage_1
+num_training_steps_s1: 100
+
+# for stage_2
+freeze_vision_model_s2: true
+num_training_steps_s2: 500
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                 

@@ -41,7 +41,7 @@ cd /media_garysu/workspace/lightvla
 /root/miniforge/envs/lightvla/bin/accelerate launch \
   --num_processes 1 \
   ./lightvla/scripts/pipeline_lightVLA_base.py \
-  --config_file "/media/project-dexhand/lightVLA_config/lightVLA_train_config_door_base.yaml" \
+  --config_file "/home/ps/yu/lightVLA-main/dataset/lightVLA_config/lightVLA_train_config_test.yaml" \
   --stage_id 1 \
   --is_finetune_action_head
 ```
@@ -54,7 +54,7 @@ cd /media_garysu/workspace/lightvla
 /root/miniforge/envs/lightvla/bin/accelerate launch \
   --num_processes 1 \
   ./lightvla/scripts/pipeline_lightVLA_new.py \
-  --config_file "/media/project-dexhand/lightVLA_config/lightVLA_train_config_door.yaml" \
+  --config_file "/home/ps/yu/lightVLA-main/dataset/lightVLA_config/lightVLA_train_config_test.yaml" \
   --stage_id 2 \
   --is_finetune_vlm \
   --is_finetune_action_head \

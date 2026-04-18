@@ -25,6 +25,7 @@ import os
 import datetime as dt
 from torch import Tensor
 from typing import Optional
+from lightvla.policies.lightvla.backbone_2d import Backbone2DConfig
 
 CONFIG_NAME = "config.json"
 
@@ -110,7 +111,7 @@ class LightVLAConfig(PreTrainedConfig):
     type: str = 'lightvla'
     # for image
     original_image_size: tuple = (512, 512) # (w, h)
-    target_image_size: tuple = (448, 448) # (w, h)
+    target_image_size: tuple = (384, 384) # (w, h)
     # Input / output structure.
     use_depth: bool = False
     use_touch: bool = False
@@ -175,7 +176,9 @@ class LightVLAConfig(PreTrainedConfig):
     # diffusion config
     num_inference_timesteps: int = 4
     num_timestep_buckets: int = 1000
-
+    
+    #backbone2d
+    backbone_2d_config: Backbone2DConfig = field(default_factory=Backbone2DConfig)
     
     
     # Cord Transformer layers.

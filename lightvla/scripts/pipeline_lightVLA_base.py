@@ -20,7 +20,7 @@ from lightvla.common.utils.wandb_utils import WandBLogger
 from lightvla.common.utils.random_utils import set_seed
 import argparse
 from pathlib import Path
-from lightvla.policies.lightvla.policy_lightvla_base import LightVLAPolicy
+from lightvla.policies.lightvla.policy_lightvla_3d import LightVLAPolicy
 from lightvla.policies.lightvla.factory import load_pretrained_with_deepspeed
 from lightvla.common.utils.train_utils import inspect_named_submodules
 from lightvla.common.utils.utils import format_big_number, init_logging

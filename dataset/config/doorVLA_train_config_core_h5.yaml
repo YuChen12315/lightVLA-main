@@ -1,0 +1,36 @@
+# config.yaml
+repo_ids: ['open_blue_door', 'go_through_blue_door', 'open_red_door', 'go_through_red_door', 'open_and_go_through_green_door', 'open_white_door']
+root: '/media/project-dexhand/dataset/ManiDoor_h5'
+output_dir: "/media/doorVLA_model/outputs_251108_1640/train"
+norm_stats_path: '/media/project-dexhand/dataset/ManiDoor_h5/tianyi25_brain/test_task_norms'
+florence_path: '/media/project-dexhand/dataset/Florence-2-base'
+
+bs_per_gpu_train: 100
+bs_per_gpu_val: 100
+chunk_size: 100
+num_training_epochs: 200
+task_prefix: 'tianyi25_brain'
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                 
