@@ -33,6 +33,11 @@ accelerate config
 ```
 You can check this [setup guide](deepspeed_setup_example.txt). The configuration file will be saved at `/your_home_path/.cache/huggingface/accelerate/default_config.yaml`
 
+8. setup transform3d
+```bash
+pip install transforms3d==0.4.2   
+```
+
 ## 2. launch multi-GPU training using Accelerator and DeepSpeed
 ```bash
 source /root/miniforge/bin/activate lightvla
