@@ -162,6 +162,9 @@ venv.bak/
 .mypy_cache/
 .dmypy.json
 dmypy.json
+# mydata
+dataset/
+
 
 # Pyre type checker
 .pyre/
