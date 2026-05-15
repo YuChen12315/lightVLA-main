@@ -52,63 +52,28 @@ class InternVL3_5Net_3d(nn.Module):
         else:
             self.model.language_model.layers = torch.nn.ModuleList(layers)
         self.model.language_model.lm_head = torch.nn.Identity()
-
-        original_config = {
-            'num_image_token': self.model.num_image_token,
-            'token_dim': self.model.language_model.model.embed_tokens.embedding_dim,
-            'img_context_token_id': self.tokenizer.convert_tokens_to_ids(IMG_CONTEXT_TOKEN)
-        }
         
-        #  删除旧的视觉编码器
         if hasattr(self.model, "vision_model"):
-            print(f"Removing old vision model: {type(self.model.vision_model).__name__}")
-            # 彻底删除
-            delattr(self.model, "vision_model")
-            # 清理内存
-            gc.collect()
-            torch.cuda.empty_cache()
-            # 标记为已删除
-            self.model.vision_model = None
-            
-            print("Old vision model removed successfully")
-              
-        self.model.visionbackbone = Backbone2D.init(policy_cfg.backbone_2d_config)
-        # Projector 会自动 pool features 到 512 tokens
-        self.projector = FusedMLPProjector(
-            self.model.visionbackbone.image_feature_dim, 
-            token_dim,
-            target_num_tokens=512  # 固定输出512个特征与prompt对齐
-        )
-        self.pre_processor = DataPreprocessor(self.model.visionbackbone.config.image_size, self.model.visionbackbone.image_transform)
+            if hasattr(self.model.vision_model, "encoder"):
+                self.model.vision_model.encoder.gradient_checkpointing = False
+            if policy_cfg.freeze_vision_model:
+                for param in self.model.vision_model.parameters():
+                    param.requires_grad = False
 
-    def get_proj_feat_2d(self, images: torch.FloatTensor, depths: Optional[torch.Tensor] = None, transformed_pc: Optional[torch.Tensor] = None) -> torch.FloatTensor:
-        with torch.set_grad_enabled(self.train_vision_model):
-            feat_2d = self.model.visionbackbone(images, depths=depths, transformed_pc=transformed_pc)
-        proj_feat_2d = self.projector(feat_2d)
-        return proj_feat_2d
+        self.pre_processor = DataPreprocessor(self.image_size, None)
     
     def get_vl_embeddings(
         self,
         batch: dict[str, Tensor],
         return_cls_only: bool = False,
     ):
-        rgb_images = batch["observation.images"][:, 0:1, ...]  # [B, V, C, H, W]
-        depth_images = batch["observation.images"][:, 1:, ...]  # [B, V, C, H, W]
-        transformed_pc = None
+        rgb_images = batch["observation.images"]
         B, V, C, H, W = rgb_images.shape
-        rgb_images = rgb_images.view(B, C, H, W)
+        rgb_images = rgb_images.view(B*V, C, H, W)
         prompt_token_ids = batch["prompt_token_ids"].squeeze(1)
         prompt_attention_mask = batch['prompt_attention_mask'].squeeze(1)
+        fused_embeds = self.model.extract_feature(rgb_images)  # [B*V, 256, 1024]
 
-        raw_data = {"images": rgb_images, 
-                    "depth": depth_images}
-        
-        rgb_images, depth_images, transformed_pc = self.pre_processor.transform(raw_data)
-        print("Transformed rgb_images shape:", rgb_images.shape)
-        print("Transformed depth_images shape:", depth_images.shape)
-        print("Transformed point cloud shape:", transformed_pc.shape if transformed_pc is not None else None)
-        fused_embeds = self.get_proj_feat_2d(rgb_images, depth_images, transformed_pc)
-        
         inputs_embeds = self._prepare_and_fuse_embeddings(fused_embeds, prompt_token_ids)
 
         outputs = self.model.language_model(
@@ -123,6 +88,13 @@ class InternVL3_5Net_3d(nn.Module):
         
         return fused_hidden
     
+    def get_pcd_embeddings(
+        self, 
+        batch: dict[str, Tensor]
+    ):
+        pass
+
+        
     def forward(self, batch: dict[str, Tensor]) -> Tensor:
         fused_hidden = self.get_vl_embeddings(batch, return_cls_only=self.return_cls_only) # [b, 1024, token_dim=1024]
         return fused_hidden

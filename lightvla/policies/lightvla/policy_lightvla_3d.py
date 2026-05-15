@@ -69,7 +69,7 @@ class LightVLAPolicy():
         task_end_label = batch['task_end_label']
         task_end_label_repeated = task_end_label.repeat(self.repeated_diffusion_steps)
 
-        pred_action, target_velocity, pred_cond = self.net.forward(batch)
+        pred_action, target_velocity = self.net.forward(batch)
 
         loss_func = get_loss_fn(self.loss_configs.loss_func)
         action_weight = self.loss_configs.weight
@@ -78,13 +78,9 @@ class LightVLAPolicy():
         action_loss = action_loss * action_is_pad_repeated
         action_loss = action_loss.mean()
 
-
-        loss_task_percent_BCE = self.criterion_BCE(pred_cond['task_percent'].squeeze(), task_end_label_repeated)
-
-        total_loss = action_loss * action_weight + 0.3 * loss_task_percent_BCE
+        total_loss = action_loss * action_weight
         loss_tensor_dict = {'total_loss': total_loss,
-                            'action_loss': action_loss,
-                            'task_percent_loss': loss_task_percent_BCE}
+                            'action_loss': action_loss,}
 
         return total_loss, loss_tensor_dict
         
